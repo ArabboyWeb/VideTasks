@@ -1,6 +1,6 @@
 # Vide Tasks AI
 
-**Vide Tasks AI** is a focused, AI-powered task workspace designed for capturing, prioritizing, and finishing meaningful work — featuring a localized Uzbek interface, Kanban & List views, Pomodoro & Zen Flow focus mode with ambient audio, an AI Command Palette (`Ctrl+K`), gamification (XP/ranks & Focus Wisp), and optional PostgreSQL (Neon) persistence.
+**Vide Tasks AI** is a focused task workspace designed for capturing, prioritizing, and finishing meaningful work — featuring a localized Uzbek interface, Kanban & List views, Pomodoro & Zen Flow focus mode with ambient audio, an AI Command Palette (`Ctrl+K`) when server-hosted, gamification (XP/ranks & Focus Wisp), and optional PostgreSQL (Neon) persistence.
 
 ## Key Features
 
@@ -9,18 +9,35 @@
 - **List & Kanban Views** — Seamlessly switch between a sortable list view and a 3-column drag-and-drop Kanban board (`Rejada`, `Jarayonda`, `Bajarildi`).
 - **Zen Flow & Pomodoro Focus Mode** — Distraction-free timer with smart priority queuing, skip tracking, Web Notifications, and built-in ambient focus tracks.
 - **Productivity Insights** — 30-day local-timezone activity heatmap, category allocation breakdown, and AI weekly review.
-- **Offline-First + Optional Neon PostgreSQL Sync** — Works out of the box with `localStorage`, and syncs cleanly to PostgreSQL via `/api/tasks` when `DATABASE_URL` is configured.
-- **Security Hardened** — Strict Content-Security-Policy (CSP), XSS-safe zero-dependency Markdown renderer, allowlisted OpenRouter models, server-side payload clamping, per-IP rate limiting, same-origin checks, and verified TLS database connections.
+- **Offline-First + Optional Neon PostgreSQL Sync** — Works out of the box with `localStorage`, and syncs cleanly to PostgreSQL via `/api/tasks` when deployed on Vercel/Node with `DATABASE_URL`.
+- **Static GitHub Pages mode** — Task management runs locally in the browser. AI and PostgreSQL sync require a server-backed deployment.
+- **Security Hardened** — Strict Content-Security-Policy (CSP), XSS-safe zero-dependency Markdown renderer, allowlisted OpenRouter models on `/api/chat`, server-side payload clamping, per-IP rate limiting, same-origin checks, and verified TLS database connections.
 
 ## Tech Stack
 
 - **Framework:** Next.js 16 (App Router) + React 19
 - **Language:** TypeScript 5 & Vanilla JS
 - **Styling:** Custom design system (`app/globals.css`) with Instrument Sans & Newsreader
-- **AI Proxy:** Server-side OpenRouter proxy (`app/api/chat/route.ts`) with model allowlist and rate limiting
-- **Database (optional):** PostgreSQL / Neon (`lib/db.ts`, `db/schema.sql`)
+- **AI Proxy (optional server mode):** `app/api/chat/route.ts`
+- **Database (optional server mode):** PostgreSQL / Neon (`lib/db.ts`, `db/schema.sql`)
 
-## Getting Started
+## Publishing to GitHub Pages
+
+This repository includes an automated GitHub Pages workflow in `.github/workflows/pages.yml` and a static export build script in `scripts/build-pages.mjs`.
+
+1. Push your `main` branch to GitHub.
+2. In your GitHub repository, go to **Settings → Pages**.
+3. Under **Build and deployment → Source**, select **GitHub Actions**.
+4. The **Deploy to GitHub Pages** workflow will automatically run `npm run build:pages`, generate `./out` (with `.nojekyll` and the correct `/<repo-name>` base path), and publish your site.
+5. The published site supports local task management. AI and database sync are unavailable on static GitHub Pages.
+
+To test the GitHub Pages static export locally:
+
+```bash
+npm run build:pages
+```
+
+## Local Development (Full-Stack Next.js / Vercel Mode)
 
 1. **Install dependencies:**
 
@@ -36,7 +53,7 @@
 
    Set your server-side keys in `.env.local`:
 
-   - `OPENROUTER_API_KEY` — required for AI features (`/api/chat`)
+   - `OPENROUTER_API_KEY` — required for server-side `/api/chat` proxy
    - `DATABASE_URL` — optional Neon/PostgreSQL connection string (`/api/tasks`)
    - `TASKS_API_TOKEN` — optional bearer token to protect `/api/tasks`
    - `OPENROUTER_SITE_URL` / `OPENROUTER_SITE_NAME` — optional OpenRouter attribution
@@ -51,19 +68,13 @@
    npm run dev
    ```
 
-5. **Run all verification checks:**
+5. **Run verification checks:**
 
    ```bash
-   npm run check
+   npm run lint
+   npm run typecheck
+   npm run build:pages
    ```
-
-## Security & Architecture Notes
-
-- All AI API keys stay strictly on the server (`/api/chat`) — never exposed to the browser.
-- `/api/chat` enforces a model allowlist, message/size limits, clamped `max_tokens`/`temperature`, same-origin checks, and per-IP rate limiting.
-- `/api/tasks` validates every payload strictly (refuses non-array wipes with `400`), preserves PostgreSQL `DATE` values as plain `YYYY-MM-DD` strings, enforces TLS verification (`rejectUnauthorized: true`), and uses transactional upserts.
-- Markdown output is rendered via a zero-dependency, XSS-safe renderer that allows only `http://` and `https://` links.
-- Task data keys (`taskflow_todos`, `taskflow_xp`, `taskflow_chat`) remain fully backward-compatible.
 
 ## Contributing
 

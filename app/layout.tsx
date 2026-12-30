@@ -14,12 +14,15 @@ const newsreader = Newsreader({
   display: "swap",
 });
 
+const rawBasePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
+const basePath = rawBasePath && !rawBasePath.startsWith("/") ? `/${rawBasePath}` : rawBasePath;
+
 export const metadata: Metadata = {
   title: "Vide Tasks AI",
   description:
     "Vide Tasks AI — muhim ishlarni rejalash, tartiblash va bajarish uchun AI asosidagi vazifalar makoni.",
   icons: {
-    icon: "/favicon.png",
+    icon: `${basePath}/favicon.png`,
   },
 };
 

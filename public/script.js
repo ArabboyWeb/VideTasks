@@ -471,6 +471,7 @@ function initVideTasks() {
     }
 
     async function loadTasksFromServer() {
+        if (window.__VIDE_STATIC_MODE__) return;
         try {
             const response = await fetch(TASKS_API_URL, { cache: 'no-store' });
             if (!response.ok) return;
@@ -2339,7 +2340,8 @@ function initVideTasks() {
         zenAudioSelect.addEventListener('change', () => {
             zenAudioElement.pause();
             if (zenAudioSelect.value) {
-                zenAudioElement.src = zenAudioSelect.value;
+                const bp = window.__VIDE_BASE_PATH__ || '';
+                zenAudioElement.src = bp ? `${bp}/${zenAudioSelect.value.replace(/^\/+/, '')}` : zenAudioSelect.value;
                 zenAudioElement.volume = zenAudioVol.value;
                 zenAudioElement.play();
                 zenAudioControls.style.display = 'flex';

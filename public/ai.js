@@ -1,9 +1,10 @@
 /* ===================================
    TASKFLOW AI - OpenRouter API Module
+   Uses the server-side proxy (/api/chat)
    =================================== */
 
 const TaskFlowAI = (() => {
-    const API_URL = '/api/chat';
+    const PROXY_API_URL = '/api/chat';
 
     const MODELS = {
         fast: 'stepfun/step-3.5-flash:free',
@@ -40,6 +41,10 @@ const TaskFlowAI = (() => {
     }
 
     async function callAPI(model, messages, options = {}) {
+        if (typeof window !== 'undefined' && window.__VIDE_STATIC_MODE__) {
+            throw new Error('AI xizmatlari GitHub Pages statik saytida mavjud emas. AI uchun server-side hosting talab qilinadi.');
+        }
+
         const body = {
             model,
             messages,
@@ -60,7 +65,7 @@ const TaskFlowAI = (() => {
         const timeoutId = setTimeout(() => internalController.abort(), timeoutMs);
 
         try {
-            const response = await fetch(API_URL, {
+            const response = await fetch(PROXY_API_URL, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -155,8 +160,8 @@ const TaskFlowAI = (() => {
             } catch (err) {
                 if (
                     err.name === 'AbortError' ||
-                    /configured on the server/i.test(err.message) ||
-                    /401|403|429|503/.test(err.message)
+                    /configured on the server|GitHub Pages/i.test(err.message) ||
+                    /401|403|404|405|429|503/.test(err.message)
                 ) {
                     throw err;
                 }
