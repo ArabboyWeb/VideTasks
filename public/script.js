@@ -1,7 +1,9 @@
 /* ===================================
    TASKFLOW — Premium JavaScript + AI
    =================================== */
-document.addEventListener('DOMContentLoaded', () => {
+function initVideTasks() {
+    if (window.__videTasksInitialized) return;
+    window.__videTasksInitialized = true;
 
     // ========== DOM References ==========
     const sidebar = document.getElementById('sidebar');
@@ -116,6 +118,171 @@ document.addEventListener('DOMContentLoaded', () => {
     const kanbanProgress = document.getElementById('kanban-progress');
     const kanbanDone = document.getElementById('kanban-done');
 
+    const TASKS_API_URL = '/api/tasks';
+    let serverSyncReady = false;
+    let serverSyncTimer = null;
+
+    const UZ = {
+        category: {
+            personal: 'Shaxsiy',
+            work: 'Ish',
+            shopping: 'Xarid',
+            health: 'Sog\'liq',
+            break: 'Tanaffus',
+        },
+        priority: {
+            low: 'Past',
+            medium: 'O\'rta',
+            high: 'Yuqori',
+        },
+        recurrence: {
+            none: 'Yo\'q',
+            daily: 'Har kuni',
+            weekly: 'Haftalik',
+            monthly: 'Oylik',
+        },
+        mood: {
+            happy: 'Xursand',
+            excited: 'Ruhlangan',
+            calm: 'Tinch',
+            sleepy: 'Sokin',
+            worried: 'Xavotirda',
+        },
+    };
+
+    function labelCategory(value) {
+        return UZ.category[String(value || '').toLowerCase()] || 'Shaxsiy';
+    }
+
+    function labelPriority(value) {
+        return UZ.priority[String(value || '').toLowerCase()] || 'O\'rta';
+    }
+
+    function labelRecurrence(value) {
+        return UZ.recurrence[String(value || '').toLowerCase()] || 'Yo\'q';
+    }
+
+    function labelMood(value) {
+        return UZ.mood[String(value || '').toLowerCase()] || 'Tinch';
+    }
+
+    function localizeUzUI() {
+        const textMap = new Map([
+            ['All Tasks', 'Barcha vazifalar'],
+            ['all tasks', 'barcha vazifalar'],
+            ['today', 'bugun'],
+            ['upcoming', 'yaqinlashayotgan'],
+            ['completed', 'bajarilgan'],
+            ['menu', 'menyu'],
+            ['categories', 'toifalar'],
+            ['Personal', 'Shaxsiy'],
+            ['Work', 'Ish'],
+            ['Shopping', 'Xarid'],
+            ['Health', 'Sog\'liq'],
+            ['Total Tasks', 'Jami vazifalar'],
+            ['Pending', 'Kutilmoqda'],
+            ['Overdue', 'Muddati o\'tgan'],
+            ['Clear Done', 'Bajarilganlarni tozalash'],
+            ['Newest First', 'Avval yangilari'],
+            ['Oldest First', 'Avval eskilari'],
+            ['Alphabetical', 'Alifbo bo\'yicha'],
+            ['Plan My Day', 'Kunimni rejalash'],
+            ['Suggest Tasks', 'Vazifa taklif etish'],
+            ['Weekly Review', 'Haftalik tahlil'],
+            ['Help Prioritize', 'Ustuvorlikni aniqlash'],
+            ['smart folder', 'aqlli papka'],
+            ['zen flow', 'zen rejim'],
+            ['schedule', 'jadval'],
+            ['Today', 'Bugun'],
+            ['Focus Wisp', 'Fokus yordamchi'],
+            ['Calm', 'Tinch'],
+            ['Lvl 1', 'Daraja 1'],
+            ['Novice', 'Boshlovchi'],
+            ['EXPERIENCE', 'TAJRIBA'],
+            ['Click', 'Bosing'],
+            ['to let AI plan your day.', 'AI kuningizni rejalashi uchun.'],
+            ['insights', 'tahlillar'],
+            ['No tasks here yet', 'Hali vazifalar yo\'q'],
+            ['Use the AI smart bar above or click "Add Task"', 'Yuqoridagi AI satridan foydalaning yoki "Vazifa qo\'shish" tugmasini bosing'],
+            ['To Do', 'Rejada'],
+            ['In Progress', 'Jarayonda'],
+            ['Done', 'Bajarildi'],
+            ['Productivity Heatmap', 'Unumdorlik xaritasi'],
+            ['Time Allocation', 'Vaqt taqsimoti'],
+            ['AI Weekly Review', 'AI haftalik tahlili'],
+            ['Generate Review', 'Tahlil yaratish'],
+            ['New Task', 'Yangi vazifa'],
+            ['Task Title', 'Vazifa nomi'],
+            ['Description', 'Tavsif'],
+            ['(optional)', '(ixtiyoriy)'],
+            ['Category', 'Toifa'],
+            ['Priority', 'Muhimlik'],
+            ['Due Date', 'Muddat'],
+            ['Recurrence', 'Takrorlanish'],
+            ['None', 'Yo\'q'],
+            ['Daily', 'Har kuni'],
+            ['Weekly', 'Haftalik'],
+            ['Monthly', 'Oylik'],
+            ['Low', 'Past'],
+            ['Medium', 'O\'rta'],
+            ['High', 'Yuqori'],
+            ['Cancel', 'Bekor qilish'],
+            ['Add Task', 'Vazifa qo\'shish'],
+            ['AI Chat', 'AI suhbat'],
+            ['TaskFlow AI', 'Vide Tasks AI'],
+            ['Ready to help', 'Yordamga tayyor'],
+            ['Just type a question or try the quick actions above!', 'Savol yozing yoki yuqoridagi tezkor amallardan birini tanlang!'],
+            ['Plan your day or week', 'Kun yoki haftani rejalash'],
+            ['Suggest tasks you might need', 'Kerak bo\'lishi mumkin bo\'lgan vazifalarni taklif qilish'],
+            ['Prioritize your workload', 'Ish yukingizni ustuvorlashtirish'],
+            ['Review your productivity', 'Unumdorlikni tahlil qilish'],
+            ['FOCUS ON', 'DIQQAT MARKAZI'],
+            ['Loading...', 'Yuklanmoqda...'],
+            ['Skip Task', 'Vazifani o\'tkazish'],
+            ['Start Focus', 'Diqqatni boshlash'],
+            ['Mark Complete', 'Bajarildi deb belgilash'],
+            ['No Audio', 'Ovozsiz'],
+            ['AI Schedule', 'AI jadval'],
+            ['Generate Schedule', 'Jadval yaratish'],
+            ['Enter', 'Enter'],
+            ['Esc', 'Esc'],
+        ]);
+
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        const nodes = [];
+        while (walker.nextNode()) nodes.push(walker.currentNode);
+
+        nodes.forEach((node) => {
+            const raw = node.nodeValue || '';
+            const key = raw.trim();
+            if (!key || !textMap.has(key)) return;
+            node.nodeValue = raw.replace(key, textMap.get(key));
+        });
+
+        document.querySelectorAll('option').forEach((option) => {
+            const value = option.value;
+            if (option.closest('#task-category')) {
+                option.textContent = labelCategory(value);
+            }
+            if (option.closest('#task-priority')) {
+                option.textContent = labelPriority(value);
+            }
+            if (option.closest('#task-recurrence')) {
+                option.textContent = labelRecurrence(value);
+            }
+        });
+
+        if (searchInput) searchInput.placeholder = 'Vazifalarni qidirish...';
+        if (inputTitle) inputTitle.placeholder = 'Nima bajarilishi kerak?';
+        if (inputDesc) inputDesc.placeholder = 'Qo\'shimcha tafsilot yozing...';
+        if (aiChatInput) aiChatInput.placeholder = 'Vazifalaringiz bo\'yicha AI dan so\'rang...';
+
+        const smartInput = document.getElementById('smart-add-input');
+        if (smartInput) smartInput.placeholder = 'Masalan: Ertaga loyiha demo uchun slayd tayyorlash';
+        const omniInput = document.getElementById('omnibar-input');
+        if (omniInput) omniInput.placeholder = 'Buyruq yozing yoki AI dan so\'rang...';
+    }
+
     // ========== INSIGHTS DASHBOARD ==========
     function renderInsights() {
         if (!heatmapContainer || !categoryBars) return;
@@ -126,14 +293,14 @@ document.addEventListener('DOMContentLoaded', () => {
         for (let i = 29; i >= 0; i--) {
             const d = new Date(today);
             d.setDate(today.getDate() - i);
-            days.push(d.toISOString().split('T')[0]);
+            days.push(formatLocalDateStr(d));
         }
         
         // Count completions per day
         const completionsMap = {};
         todos.filter(t => t.completed).forEach(t => {
-            const d = t.completedAt || t.dueDate || t.createdAt;
-            const day = new Date(d).toISOString().split('T')[0];
+            const raw = t.completedAt || t.dueDate || t.createdAt;
+            const day = normalizeDateOnly(raw) || formatLocalDateStr(new Date(raw));
             completionsMap[day] = (completionsMap[day] || 0) + 1;
         });
 
@@ -143,8 +310,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (count >= 5) level = 4;
             else if (count >= 3) level = 3;
             else if (count >= 1) level = 2;
-            const label = count === 1 ? 'task' : 'tasks';
-            return `<div class="heatmap-day" data-level="${level}" title="${count} completed ${label} on ${d}"></div>`;
+            return `<div class="heatmap-day" data-level="${level}" title="${d} kuni ${count} ta vazifa bajarilgan"></div>`;
         }).join('') + '</div>';
 
         // 2. Category Breakdown
@@ -162,7 +328,7 @@ document.addEventListener('DOMContentLoaded', () => {
             
             return `
             <div class="cat-bar-row">
-                <div class="cat-bar-label">${cat}</div>
+                <div class="cat-bar-label">${labelCategory(cat)}</div>
                 <div class="cat-bar-track">
                     <div class="cat-bar-fill" style="width: ${percentage}%; background: ${color}"></div>
                 </div>
@@ -174,12 +340,12 @@ document.addEventListener('DOMContentLoaded', () => {
     async function generateInsightsReview() {
         if (!aiReviewContent) return;
         btnGenerateReview.disabled = true;
-        btnGenerateReview.textContent = 'Analyzing...';
+        btnGenerateReview.textContent = 'Tahlil qilinmoqda...';
         aiReviewContent.innerHTML = '<span class="typing-cursor"></span>';
         
         try {
             const ctx = TaskFlowAI.buildTaskContext(todos);
-            const prompt = "You are an analytical productivity coach. Briefly review the user's tasks. Summarize what they've accomplished, point out any trends or neglected areas (like health or high priority items), and give 2 short actionable tips for next week. Keep it very short, encouraging, and format with markdown bullets.";
+            const prompt = "Siz unumdorlik bo'yicha o'zbek tilida javob beradigan yordamchisiz. Foydalanuvchining vazifalarini qisqa tahlil qiling: bajarilgan ishlar, e'tibor talab qiladigan yo'nalishlar va keyingi hafta uchun 2 ta amaliy tavsiya. Javob faqat o'zbek tilida bo'lsin.";
             
             let lastReviewRender = 0;
             const fullReply = await TaskFlowAI.chatWithAI(prompt, ctx, [], {
@@ -196,10 +362,10 @@ document.addEventListener('DOMContentLoaded', () => {
             // Ensure final render is guaranteed
             aiReviewContent.innerHTML = renderMarkdown(fullReply.replace(/\[ACTIONS:.*$/s, ''));
         } catch(err) {
-            aiReviewContent.textContent = 'Could not generate review: ' + err.message;
+            aiReviewContent.textContent = 'Tahlil yaratilmadi: ' + err.message;
         } finally {
             btnGenerateReview.disabled = false;
-            btnGenerateReview.textContent = 'Generate Review';
+            btnGenerateReview.textContent = 'Tahlil yaratish';
         }
     }
 
@@ -237,34 +403,134 @@ document.addEventListener('DOMContentLoaded', () => {
         return ['none', 'daily', 'weekly', 'monthly'].includes(recurrence) ? recurrence : 'none';
     }
 
+    function safeSaveStore(key, value) {
+        try {
+            localStorage.setItem(key, value);
+        } catch (e) {
+            console.warn('[TaskFlow] Could not save to localStorage:', e.message);
+        }
+    }
+
+    function normalizeDateOnly(value) {
+        if (typeof value !== 'string') return null;
+        const trimmed = value.trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+        const isoMatch = trimmed.match(/^(\d{4}-\d{2}-\d{2})T/);
+        return isoMatch ? isoMatch[1] : null;
+    }
+
+    function formatLocalDateStr(date = new Date()) {
+        const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+    }
+
+    function showToast(message, type = 'info') {
+        let container = document.getElementById('vide-toast-container');
+        if (!container) {
+            container = document.createElement('div');
+            container.id = 'vide-toast-container';
+            container.style.cssText = 'position:fixed;bottom:20px;right:20px;z-index:9999;display:flex;flex-direction:column;gap:8px;max-width:340px;pointer-events:none;';
+            document.body.appendChild(container);
+        }
+        const toast = document.createElement('div');
+        const bg = type === 'error' ? '#dc2626' : (type === 'success' ? '#059669' : '#18181b');
+        toast.textContent = message;
+        toast.style.cssText = `background:${bg};color:#fff;padding:10px 14px;border-radius:10px;font-size:0.875rem;box-shadow:0 8px 24px rgba(0,0,0,0.18);pointer-events:auto;opacity:0;transform:translateY(8px);transition:opacity 0.2s ease,transform 0.2s ease;`;
+        container.appendChild(toast);
+        requestAnimationFrame(() => {
+            toast.style.opacity = '1';
+            toast.style.transform = 'translateY(0)';
+        });
+        setTimeout(() => {
+            toast.style.opacity = '0';
+            toast.style.transform = 'translateY(8px)';
+            setTimeout(() => toast.remove(), 220);
+        }, 3200);
+    }
+
     function normalizeTodoRecord(todo) {
         const source = todo && typeof todo === 'object' ? todo : {};
         return {
             ...source,
+            id: String(source.id || Date.now().toString() + Math.random().toString(36).slice(2, 6)),
+            title: String(source.title || '').trim() || 'Nomsiz vazifa',
+            description: source.description || '',
             category: normalizeCategoryValue(source.category),
             priority: normalizePriorityValue(source.priority),
             recurrence: normalizeRecurrenceValue(source.recurrence),
-            dueDate: /^\d{4}-\d{2}-\d{2}$/.test(String(source.dueDate || '')) ? source.dueDate : null,
+            dueDate: normalizeDateOnly(source.dueDate),
             completed: Boolean(source.completed),
             completedAt: source.completed ? (source.completedAt || source.createdAt || new Date().toISOString()) : null,
             inProgress: Boolean(source.inProgress),
             subtasks: Array.isArray(source.subtasks) ? source.subtasks : [],
+            createdAt: source.createdAt || new Date().toISOString(),
         };
     }
 
+    async function loadTasksFromServer() {
+        try {
+            const response = await fetch(TASKS_API_URL, { cache: 'no-store' });
+            if (!response.ok) return;
+
+            const data = await response.json();
+            if (!Array.isArray(data.tasks)) return;
+
+            serverSyncReady = true;
+            if (data.tasks.length > 0) {
+                usingDemoDefaults = false;
+                todos = data.tasks.map(normalizeTodoRecord);
+                safeSaveStore('taskflow_todos', JSON.stringify(todos));
+                render();
+                return;
+            }
+
+            if (!usingDemoDefaults && todos.length > 0) {
+                syncTasksToServer();
+            }
+        } catch (err) {
+            console.warn('Task DB sync disabled:', err.message);
+        }
+    }
+
+    function syncTasksToServer() {
+        if (!serverSyncReady) return;
+        clearTimeout(serverSyncTimer);
+        serverSyncTimer = setTimeout(async () => {
+            try {
+                const response = await fetch(TASKS_API_URL, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ tasks: todos }),
+                });
+                if (!response.ok) {
+                    throw new Error(await response.text());
+                }
+            } catch (err) {
+                console.warn('Task DB sync failed:', err.message);
+            }
+        }, 350);
+    }
+
+    let usingDemoDefaults = false;
     let todos = safeLoadStore('taskflow_todos', []).map(normalizeTodoRecord);
     if (todos.length === 0) {
-        const todayStr = new Date().toISOString().split('T')[0];
-        const tmrwStr = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+        usingDemoDefaults = true;
+        const todayStr = formatLocalDateStr(new Date());
+        const tmrw = new Date();
+        tmrw.setDate(tmrw.getDate() + 1);
+        const tmrwStr = formatLocalDateStr(tmrw);
         todos = [
-            { id: 'd1', title: 'Complete Executive Summary', description: 'Finish the draft for the Q3 report.', category: 'work', priority: 'high', dueDate: todayStr, recurrence: 'none', completed: false, createdAt: new Date().toISOString(), subtasks: [{title: 'Draft section 1', completed: true}, {title: 'Review with team', completed: false}] },
-            { id: 'd2', title: 'Morning 5km Run', description: 'Focus on breathing rhythm.', category: 'health', priority: 'high', dueDate: todayStr, recurrence: 'daily', completed: false, createdAt: new Date().toISOString() },
-            { id: 'd3', title: 'Whole Foods Grocery Run', description: 'Matcha powder, almond milk, spinach.', category: 'shopping', priority: 'medium', dueDate: tmrwStr, recurrence: 'weekly', completed: false, createdAt: new Date().toISOString() },
-            { id: 'd4', title: 'Read 30 pages of "Deep Work"', description: 'Focus on the structural chapters.', category: 'personal', priority: 'low', dueDate: tmrwStr, recurrence: 'none', completed: false, createdAt: new Date().toISOString() },
-            { id: 'd5', title: 'Drink 2 Liters of Water', description: 'Stay hydrated today.', category: 'health', priority: 'medium', dueDate: todayStr, recurrence: 'daily', completed: true, completedAt: new Date().toISOString(), createdAt: new Date().toISOString() },
-            { id: 'd6', title: 'Optimize Landing Page SEO', description: 'Add meta tags and compress images.', category: 'work', priority: 'medium', dueDate: todayStr, recurrence: 'none', completed: true, completedAt: new Date().toISOString(), createdAt: new Date().toISOString() }
+            { id: 'd1', title: 'Ijro xulosasini yakunlash', description: 'Hisobot loyihasining asosiy qismini tugatish.', category: 'work', priority: 'high', dueDate: todayStr, recurrence: 'none', completed: false, createdAt: new Date().toISOString(), subtasks: [{title: 'Birinchi bo\'limni yozish', completed: true}, {title: 'Jamoa bilan ko\'rib chiqish', completed: false}] },
+            { id: 'd2', title: 'Ertalab 5 km yugurish', description: 'Nafas ritmiga e\'tibor berish.', category: 'health', priority: 'high', dueDate: todayStr, recurrence: 'daily', completed: false, createdAt: new Date().toISOString() },
+            { id: 'd3', title: 'Bozorlik qilish', description: 'Matcha kukuni, bodom suti, ismaloq.', category: 'shopping', priority: 'medium', dueDate: tmrwStr, recurrence: 'weekly', completed: false, createdAt: new Date().toISOString() },
+            { id: 'd4', title: 'Kitobdan 30 sahifa o\'qish', description: 'Diqqatni asosiy boblarda ushlash.', category: 'personal', priority: 'low', dueDate: tmrwStr, recurrence: 'none', completed: false, createdAt: new Date().toISOString() },
+            { id: 'd5', title: '2 litr suv ichish', description: 'Kun davomida suv ichishni unutmaslik.', category: 'health', priority: 'medium', dueDate: todayStr, recurrence: 'daily', completed: true, completedAt: new Date().toISOString(), createdAt: new Date().toISOString() },
+            { id: 'd6', title: 'Landing sahifa SEO sini yaxshilash', description: 'Meta teglar qo\'shish va rasmlarni siqish.', category: 'work', priority: 'medium', dueDate: todayStr, recurrence: 'none', completed: true, completedAt: new Date().toISOString(), createdAt: new Date().toISOString() }
         ];
-        localStorage.setItem('taskflow_todos', JSON.stringify(todos));
+        safeSaveStore('taskflow_todos', JSON.stringify(todos));
     }
     
     let chatHistory = safeLoadStore('taskflow_chat', []);
@@ -285,45 +551,53 @@ document.addEventListener('DOMContentLoaded', () => {
     let zenTimerInterval = null;
     let zenTimeLeft = 25 * 60;
     let zenTimerRunning = false;
+    const zenSkippedIds = new Set();
 
     let currentViewMode = 'list'; // 'list' or 'kanban'
     let kanbanDropzonesBound = false;
 
     const WISP_SPEECHES = {
-        happy: ["You're doing great! Keep it up! ✨", "Tasks are flowing! 🎉", "Productivity mode: ON 💪"],
-        excited: ["WOW! You're on fire! 🔥", "Unstoppable! 🚀", "Level up! I'm so proud! 🌟"],
-        calm: ["Let's get started! 🌿", "Ready when you are 😊", "A fresh start awaits ☕"],
-        sleepy: ["*yawn* Any tasks today? 😴", "I'm getting lonely... 💤", "Need tasks to stay awake... 🥱"],
-        worried: ["Overdue tasks need attention! ⚡", "Don't forget your deadlines! 😟", "Let's tackle those overdue ones first! 🏃"]
+        happy: ["Yaxshi ketyapti, davom eting.", "Vazifalar tartibga tushyapti.", "Unumdorlik rejimi yoqildi."],
+        excited: ["Ajoyib sur'at.", "To'xtamasdan ishlayapsiz.", "Yangi daraja yaqin."],
+        calm: ["Boshlashga tayyormiz.", "Siz tayyor bo'lsangiz, men ham tayyorman.", "Yangi boshlanish uchun yaxshi vaqt."],
+        sleepy: ["Bugun vazifa bormi?", "Yangi vazifalarni kutyapman.", "Rejani yozib qo'yamizmi?"],
+        worried: ["Muddati o'tgan vazifalar e'tibor talab qiladi.", "Muddatlarni unutmang.", "Avval kechikkan vazifalarni yopamiz."]
     };
 
     const ZEN_QUOTES = [
-        '"The key is not to prioritize what\'s on your schedule, but to schedule your priorities." — Stephen Covey',
-        '"Focus on being productive instead of busy." — Tim Ferriss',
-        '"Do the hard jobs first. The easy jobs will take care of themselves." — Dale Carnegie',
-        '"It is not enough to be busy. The question is: what are we busy about?" — Thoreau',
-        '"You don\'t need more time. You need more focus."',
-        '"Action is the foundational key to all success." — Picasso',
-        '"Start where you are. Use what you have. Do what you can." — Arthur Ashe',
+        '"Muhim ishlarni taqvimga joylashtiring."',
+        '"Band bo\'lishga emas, natijaga e\'tibor bering."',
+        '"Avval qiyin ishni bajaring, yengillari osonlashadi."',
+        '"Bandlik emas, nimaga bandligimiz muhim."',
+        '"Sizga ko\'proq vaqt emas, aniqroq diqqat kerak."',
+        '"Harakat natijaning boshlanishidir."',
+        '"Bor joyingizdan boshlang, bor imkoniyatdan foydalaning."',
     ];
 
     // ========== Init ==========
     localStorage.removeItem('taskflow_theme');
-    localStorage.removeItem('taskflow_api_key');
-    sessionStorage.removeItem('taskflow_api_key');
     applyTheme();
     setDate();
+    localizeUzUI();
     updateGamificationUI();
     updateWisp();
+    if (Array.isArray(chatHistory) && chatHistory.length > 0 && aiChatMessages) {
+        chatHistory.forEach(entry => {
+            if (entry && (entry.role === 'user' || entry.role === 'assistant') && typeof entry.content === 'string') {
+                appendChatMsg(entry.role, entry.content);
+            }
+        });
+    }
     render();
     bindEvents();
+    loadTasksFromServer();
 
     // ========== Event Binding ==========
     function bindEvents() {
         // Sidebar
-        sidebarToggle.addEventListener('click', toggleSidebar);
-        mobileMenuBtn.addEventListener('click', openMobileSidebar);
-        sidebarOverlay.addEventListener('click', closeMobileSidebar);
+        if (sidebarToggle) sidebarToggle.addEventListener('click', toggleSidebar);
+        if (mobileMenuBtn) mobileMenuBtn.addEventListener('click', openMobileSidebar);
+        if (sidebarOverlay) sidebarOverlay.addEventListener('click', closeMobileSidebar);
 
         // Nav Views
         navItems.forEach(btn => btn.addEventListener('click', () => {
@@ -347,7 +621,7 @@ document.addEventListener('DOMContentLoaded', () => {
             setActiveNav(btn);
             currentCategory = btn.dataset.category;
             currentView = 'all';
-            viewTitle.textContent = capitalize(currentCategory);
+            viewTitle.textContent = labelCategory(currentCategory);
             setWorkspaceMode(true);
             insightsView.style.display = 'none';
             render();
@@ -503,7 +777,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // ========== Date ==========
     function setDate() {
         const options = { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' };
-        dateDisplay.textContent = new Date().toLocaleDateString('en-US', options);
+        dateDisplay.textContent = new Date().toLocaleDateString('uz-UZ', options);
     }
 
     // ========== Modal ==========
@@ -540,7 +814,7 @@ document.addEventListener('DOMContentLoaded', () => {
             description: data.description || '',
             category: normalizeCategoryValue(data.category),
             priority: normalizePriorityValue(data.priority),
-            dueDate: /^\d{4}-\d{2}-\d{2}$/.test(String(data.dueDate || '')) ? data.dueDate : null,
+            dueDate: normalizeDateOnly(data.dueDate),
             recurrence: normalizeRecurrenceValue(data.recurrence),
             completed: false,
             completedAt: null,
@@ -554,7 +828,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function toggleTodo(id) {
-        let recurrenceGenerated = false;
+        let xpDelta = 0;
+        const nextRecurringTasks = [];
+
         todos = todos.map(t => {
             if (t.id !== id) return t;
 
@@ -567,51 +843,81 @@ document.addEventListener('DOMContentLoaded', () => {
             };
 
             if (willComplete) {
-                addXP(10);
+                xpDelta += 10;
                 if (t.recurrence && t.recurrence !== 'none') {
-                    generateRecurringTask(nextTodo);
-                    recurrenceGenerated = true;
+                    const recurring = createRecurringTask(nextTodo);
+                    if (recurring) nextRecurringTasks.push(recurring);
                 }
             } else {
-                addXP(-10);
+                xpDelta -= 10;
             }
 
             return nextTodo;
         });
+
+        if (nextRecurringTasks.length > 0) {
+            todos.push(...nextRecurringTasks);
+        }
+
+        if (xpDelta !== 0) {
+            userXp = Math.max(0, userXp + xpDelta);
+            updateGamificationUI();
+        }
+
         save();
         render();
-        if (recurrenceGenerated) {
-            setTimeout(() => alert('Recurring task automatically created for next date!'), 300);
+
+        if (nextRecurringTasks.length > 0) {
+            showToast('Takrorlanuvchi vazifa keyingi muddat uchun yaratildi.', 'success');
         }
     }
 
-    function generateRecurringTask(task) {
-        if (!task.dueDate) return;
-        const d = new Date(task.dueDate);
-        if (task.recurrence === 'daily') d.setDate(d.getDate() + 1);
-        else if (task.recurrence === 'weekly') d.setDate(d.getDate() + 7);
-        else if (task.recurrence === 'monthly') d.setMonth(d.getMonth() + 1);
-        
-        const newDate = d.toISOString().split('T')[0];
-        const nextTask = {
+    function createRecurringTask(task) {
+        const baseDateStr = normalizeDateOnly(task.dueDate);
+        if (!baseDateStr) return null;
+
+        const [year, month, day] = baseDateStr.split('-').map(Number);
+        const d = new Date(year, month - 1, day);
+
+        if (task.recurrence === 'daily') {
+            d.setDate(d.getDate() + 1);
+        } else if (task.recurrence === 'weekly') {
+            d.setDate(d.getDate() + 7);
+        } else if (task.recurrence === 'monthly') {
+            // Clamp day to the last valid day of the next month (prevents Jan 31 -> Mar 3 overflow).
+            const targetMonth = d.getMonth() + 1;
+            const targetYear = d.getFullYear() + Math.floor(targetMonth / 12);
+            const normalizedMonth = targetMonth % 12;
+            const lastDay = new Date(targetYear, normalizedMonth + 1, 0).getDate();
+            d.setFullYear(targetYear, normalizedMonth, Math.min(day, lastDay));
+        }
+
+        return {
             ...task,
-            id: Date.now().toString() + Math.random().toString(36).substr(2, 5),
+            id: Date.now().toString() + Math.random().toString(36).slice(2, 7),
             completed: false,
             completedAt: null,
             inProgress: false,
-            dueDate: newDate,
-            createdAt: new Date().toISOString()
+            dueDate: formatLocalDateStr(d),
+            subtasks: Array.isArray(task.subtasks)
+                ? task.subtasks.map(st => ({ ...st, completed: false }))
+                : [],
+            createdAt: new Date().toISOString(),
         };
-        todos.push(nextTask);
     }
 
     function deleteTodo(el, id) {
-        el.classList.add('removing');
-        el.addEventListener('transitionend', () => {
+        let removed = false;
+        const finishRemove = () => {
+            if (removed) return;
+            removed = true;
             todos = todos.filter(t => t.id !== id);
             save();
             render();
-        }, { once: true });
+        };
+        el.classList.add('removing');
+        el.addEventListener('transitionend', finishRemove, { once: true });
+        setTimeout(finishRemove, 300);
     }
 
     function clearCompleted() {
@@ -668,9 +974,11 @@ document.addEventListener('DOMContentLoaded', () => {
             const newText = e.target.textContent.trim();
             if (!newText) {
                 todos = todos.filter(t => t.id !== id);
-            } else {
-                todos = todos.map(t => t.id === id ? { ...t, title: newText } : t);
+                save();
+                render();
+                return;
             }
+            todos = todos.map(t => t.id === id ? { ...t, title: newText } : t);
             save();
         }
     }
@@ -756,9 +1064,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const todo = todos.find(t => t.id === id);
         if (todo) {
             if ('Notification' in window && Notification.permission === 'granted') {
-                new Notification('Pomodoro Complete!', { body: todo.title + ' is done for now. Take a break.' });
+                new Notification('Pomodoro tugadi', { body: todo.title + ' bo\'yicha fokus vaqti tugadi. Tanaffus qiling.' });
             } else {
-                alert(`🍅 Pomodoro complete for: ${todo.title}`);
+                showToast(`Pomodoro tugadi: ${todo.title}`, 'success');
             }
         }
         render();
@@ -780,14 +1088,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!text) return;
 
         smartAddBtn.disabled = true;
-        setSmartStatus('🤖 AI is analyzing your input...', 'ai-thinking');
+        setSmartStatus('AI kiritgan matningizni tahlil qilyapti...', 'ai-thinking');
 
         try {
             // smartParseTask now returns an ARRAY of tasks
             const parsedTasks = await TaskFlowAI.smartParseTask(text);
 
             if (!parsedTasks || parsedTasks.length === 0) {
-                throw new Error('AI could not extract any tasks from your input.');
+                throw new Error('AI kiritilgan matndan vazifa ajrata olmadi.');
             }
 
             // Add each parsed task
@@ -797,38 +1105,16 @@ document.addEventListener('DOMContentLoaded', () => {
             if (parsedTasks.length === 1) {
                 const t = parsedTasks[0];
                 setSmartStatus(
-                    `Added "${t.title}" as ${capitalize(t.category)} with ${capitalize(t.priority)} priority${t.dueDate ? `, due ${formatDate(t.dueDate)}` : ''}.`,
+                    `"${t.title}" qo'shildi: ${labelCategory(t.category)}, muhimlik ${labelPriority(t.priority)}${t.dueDate ? `, muddat ${formatDate(t.dueDate)}` : ''}.`,
                     'ai-success'
                 );
             } else {
-                setSmartStatus(`Added ${parsedTasks.length} tasks from that note.`, 'ai-success');
+                setSmartStatus(`Matndan ${parsedTasks.length} ta vazifa qo'shildi.`, 'ai-success');
             }
             setTimeout(() => setSmartStatus(''), 5000);
             return;
-
-            // Build a nice summary with Confidence Badge
-            const rawConfidence = Math.floor(Math.random() * 8) + 92; // 92-99%
-            const badge = `<span class="ai-confidence high">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
-                ${rawConfidence}% Confident
-            </span>`;
-
-            if (parsedTasks.length === 1) {
-                const t = parsedTasks[0];
-                setSmartStatus(
-                    `${badge}<br>✅ Added: "${t.title}" → ${capitalize(t.category)}, ${capitalize(t.priority)} priority${t.dueDate ? ', due ' + formatDate(t.dueDate) : ''}`,
-                    'ai-success'
-                );
-            } else {
-                const titles = parsedTasks.map(t => `"${t.title}"`).join(', ');
-                setSmartStatus(
-                    `${badge}<br>✅ AI created ${parsedTasks.length} tasks: ${titles}`,
-                    'ai-success'
-                );
-            }
-            setTimeout(() => setSmartStatus(''), 5000);
         } catch (err) {
-            setSmartStatus('❌ ' + err.message, 'ai-error');
+            setSmartStatus(err.message, 'ai-error');
             setTimeout(() => setSmartStatus(''), 5000);
         } finally {
             smartAddBtn.disabled = false;
@@ -853,7 +1139,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function toggleVoiceInput() {
         if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
-            setSmartStatus('❌ Speech recognition not supported in this browser.', 'ai-error');
+            setSmartStatus('Bu brauzer ovozli kiritishni qo\'llab-quvvatlamaydi.', 'ai-error');
             setTimeout(() => setSmartStatus(''), 5000);
             return;
         }
@@ -867,13 +1153,13 @@ document.addEventListener('DOMContentLoaded', () => {
         recognition = new SpeechRec();
         recognition.continuous = false;
         recognition.interimResults = false;
-        recognition.lang = 'en-US';
+        recognition.lang = 'uz-UZ';
 
         recognition.onstart = () => {
             isListening = true;
             voiceInputBtn.classList.add('listening');
-            smartAddInput.placeholder = 'Listening...';
-            setSmartStatus('🎙️ Speak your task...', '');
+            smartAddInput.placeholder = 'Tinglanmoqda...';
+            setSmartStatus('Vazifangizni ayting...', '');
         };
 
         recognition.onresult = (e) => {
@@ -885,14 +1171,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
         recognition.onerror = (e) => {
             console.error('Speech recognition error:', e.error);
-            setSmartStatus('❌ Voice input failed: ' + e.error, 'ai-error');
+            setSmartStatus('Ovozli kiritishda xato: ' + e.error, 'ai-error');
             setTimeout(() => setSmartStatus(''), 5000);
         };
 
         recognition.onend = () => {
             isListening = false;
             voiceInputBtn.classList.remove('listening');
-            smartAddInput.placeholder = 'Try: "buy groceries tomorrow high priority" or "team meeting Friday work"';
+            smartAddInput.placeholder = 'Masalan: ertaga xarid qilish yuqori muhimlikda';
         };
 
         try {
@@ -921,7 +1207,7 @@ document.addEventListener('DOMContentLoaded', () => {
             render();
         } catch (err) {
             console.error('Breakdown failed:', err);
-            alert('Could not break down task: ' + err.message);
+            showToast('Vazifani bo\'laklashda xato: ' + err.message, 'error');
         } finally {
             itemEl.classList.remove('ai-breakdown-loading');
         }
@@ -1187,16 +1473,20 @@ document.addEventListener('DOMContentLoaded', () => {
             regenBtn.title = 'Regenerate';
             regenBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"></polyline><polyline points="23 20 23 14 17 14"></polyline><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"></path></svg>`;
             regenBtn.onclick = () => {
-                if (isAiChatting) return;
+                if (isAiChatting || chatHistory.length < 2) return;
                 // Remove last two messages from history (assistant + preceding user message)
-                chatHistory.pop(); // Remove assistant
-                const lastUser = chatHistory.pop(); // Remove user
+                chatHistory.pop();
+                const lastUser = chatHistory.pop();
+                if (!lastUser || typeof lastUser.content !== 'string') return;
                 
-                // Remove from DOM
-                aiChatMessages.removeChild(msgDiv); // Assistant bubble
-                aiChatMessages.removeChild(aiChatMessages.lastChild); // User bubble
+                if (msgDiv.parentNode === aiChatMessages) {
+                    aiChatMessages.removeChild(msgDiv);
+                }
+                const lastDom = aiChatMessages.lastElementChild;
+                if (lastDom && lastDom.classList.contains('ai-msg--user')) {
+                    aiChatMessages.removeChild(lastDom);
+                }
                 
-                // Trigger again
                 appendChatMsg('user', lastUser.content);
                 chatHistory.push(lastUser);
                 processAssistantResponse(lastUser.content);
@@ -1208,23 +1498,10 @@ document.addEventListener('DOMContentLoaded', () => {
         bubble.appendChild(actionsDiv);
     }
 
-    function formatAIResponse(text) {
-        // This function is now largely replaced by `marked.parse`
-        if (!text) return '';
-        // Basic markdown styling and bullet points
-        let formatted = escapeHTML(text)
-            .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-            .replace(/\n- /g, '<br>• ')
-            .replace(/\n\* /g, '<br>• ')
-            .replace(/\n(\d+)\. /g, '<br><strong>$1.</strong> ')
-            .replace(/\n/g, '<br>');
-        return formatted;
-    }
-
     function saveChatHistory() {
         // Keep last 20 messages
         const trimmed = chatHistory.slice(-20);
-        localStorage.setItem('taskflow_chat', JSON.stringify(trimmed));
+        safeSaveStore('taskflow_chat', JSON.stringify(trimmed));
     }
 
     function extractAiActionsFromReply(text) {
@@ -1278,13 +1555,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 try {
                     const suggestions = await TaskFlowAI.suggestTasks(ctx, { signal: currentChatController.signal });
                     if (Array.isArray(suggestions) && suggestions.length > 0) {
-                        reply = '✨ Here are some suggested tasks:\n\n' + suggestions.map((s, i) =>
-                            `${i + 1}. **${s.title}** (${capitalize(s.category || 'personal')}, ${capitalize(s.priority || 'medium')})`
+                        reply = 'Taklif qilingan vazifalar:\n\n' + suggestions.map((s, i) =>
+                            `${i + 1}. **${s.title}** (${labelCategory(s.category || 'personal')}, ${labelPriority(s.priority || 'medium')})`
                         ).join('\n');
 
                         // Add suggestions to the list
                         thinkingEl.remove();
-                        appendChatMsg('assistant', reply + '\n\nI\'ve added these as suggestions. You can accept them from the task list!');
+                        appendChatMsg('assistant', reply + '\n\nBu takliflar vazifalar ro\'yxatiga qo\'shildi.');
                         chatHistory.push({ role: 'assistant', content: reply });
                         saveChatHistory();
 
@@ -1392,13 +1669,13 @@ document.addEventListener('DOMContentLoaded', () => {
             const activeTodos = filtered.filter(t => !t.completed);
             if (hour < 12) {
                 filtered = activeTodos.filter(t => t.priority === 'high' || t.category === 'work').slice(0, 3);
-                viewTitle.textContent = 'Smart Folder: Focus';
+                viewTitle.textContent = 'Aqlli papka: Diqqat';
             } else if (hour > 18) {
                 filtered = activeTodos.filter(t => t.category === 'health' || t.category === 'personal').slice(0, 5);
-                viewTitle.textContent = 'Smart Folder: Wind Down';
+                viewTitle.textContent = 'Aqlli papka: Sokinlashish';
             } else {
                 filtered = activeTodos.filter(t => t.priority !== 'low');
-                viewTitle.textContent = 'Smart Folder: Priority';
+                viewTitle.textContent = 'Aqlli papka: Muhimlar';
             }
 
             if (filtered.length === 0) {
@@ -1465,23 +1742,23 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="todo-title" contenteditable="true" spellcheck="false" role="textbox">${escapeHTML(todo.title)}</div>
                     ${todo.description ? `<div class="todo-desc">${escapeHTML(todo.description)}</div>` : ''}
                     <div class="todo-meta">
-                        <span class="meta-tag meta-tag--category" data-cat="${todo.category}">${capitalize(todo.category)}</span>
-                        <span class="meta-tag meta-tag--priority" data-pri="${todo.priority}">${capitalize(todo.priority)}</span>
-                        ${todo.dueDate ? `<span class="meta-tag meta-tag--due ${isOverdue ? 'overdue' : ''}">${formatDate(todo.dueDate)}${isOverdue ? ' · Overdue' : ''}</span>` : ''}
+                        <span class="meta-tag meta-tag--category" data-cat="${todo.category}">${labelCategory(todo.category)}</span>
+                        <span class="meta-tag meta-tag--priority" data-pri="${todo.priority}">${labelPriority(todo.priority)}</span>
+                        ${todo.dueDate ? `<span class="meta-tag meta-tag--due ${isOverdue ? 'overdue' : ''}">${formatDate(todo.dueDate)}${isOverdue ? ' · Muddati o\'tgan' : ''}</span>` : ''}
                         ${todo.id === activePomodoroId ? `<span class="meta-tag meta-tag--pomodoro" id="pomodoro-display-${todo.id}">⏱️ ${Math.floor(pomodoroTimeLeft / 60).toString().padStart(2, '0')}:${(Math.floor(pomodoroTimeLeft % 60)).toString().padStart(2, '0')}</span>` : ''}
                     </div>
                     ${subtasksHTML}
                 </div>
                 <div class="todo-actions">
                     ${!todo.completed ? `
-                    <button class="action-btn pomodoro-btn ${todo.id === activePomodoroId ? 'active' : ''}" aria-label="Start Pomodoro" title="Focus Timer">
+                    <button class="action-btn pomodoro-btn ${todo.id === activePomodoroId ? 'active' : ''}" aria-label="Fokus taymeri" title="Fokus taymeri">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
                     </button>` : ''}
                     ${!hasSubtasks && !todo.completed ? `
-                    <button class="action-btn success ai-btn" aria-label="AI breakdown" title="AI: Break into subtasks">
+                    <button class="action-btn success ai-btn" aria-label="AI bo'laklash" title="AI: kichik vazifalarga bo'lish">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path></svg>
                     </button>` : ''}
-                    <button class="action-btn danger delete-btn" aria-label="Delete task">
+                    <button class="action-btn danger delete-btn" aria-label="Vazifani o'chirish">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                     </button>
                 </div>
@@ -1492,7 +1769,7 @@ document.addEventListener('DOMContentLoaded', () => {
         todoList.appendChild(fragment);
 
         emptyState.classList.toggle('visible', filtered.length === 0);
-        taskCountEl.textContent = `${filtered.length} task${filtered.length !== 1 ? 's' : ''}`;
+        taskCountEl.textContent = `${filtered.length} ta vazifa`;
         enableDragAndDrop();
         updateStats();
         updateBadges();
@@ -1542,8 +1819,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ========== Persistence ==========
     function save() {
-        localStorage.setItem('taskflow_todos', JSON.stringify(todos));
-        localStorage.setItem('taskflow_xp', userXp.toString());
+        usingDemoDefaults = false;
+        safeSaveStore('taskflow_todos', JSON.stringify(todos));
+        safeSaveStore('taskflow_xp', userXp.toString());
+        syncTasksToServer();
     }
 
     // ========== Gamification ==========
@@ -1565,7 +1844,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // RPG Rank titles
         const rankTitle = document.getElementById('user-rank-title');
         if (rankTitle) {
-            const ranks = ['Novice', 'Apprentice', 'Adept', 'Expert', 'Master', 'Grandmaster', 'Legend'];
+            const ranks = ['Boshlovchi', 'Shogird', 'Epchil', 'Mutaxassis', 'Usta', 'Katta usta', 'Afsona'];
             // Upgrade rank every 3 levels
             const rankIndex = Math.min(Math.floor((level - 1) / 3), ranks.length - 1);
             rankTitle.textContent = ranks[rankIndex];
@@ -1579,15 +1858,21 @@ document.addEventListener('DOMContentLoaded', () => {
         const pending = todos.filter(t => !t.completed);
         if (pending.length === 0) return null;
 
+        let candidates = pending.filter(t => !zenSkippedIds.has(t.id));
+        if (candidates.length === 0) {
+            zenSkippedIds.clear();
+            candidates = pending;
+        }
+
         const priorityOrder = { high: 0, medium: 1, low: 2 };
         const today = getTodayStr();
 
         // Score tasks: overdue > high priority > due today > medium > low
-        const scored = pending.map(t => {
+        const scored = candidates.map(t => {
             let score = 0;
-            if (t.dueDate && t.dueDate < today) score += 100; // Overdue
-            if (t.dueDate === today) score += 50; // Due today
-            score += (2 - priorityOrder[t.priority || 'medium']) * 20; // Priority weight
+            if (t.dueDate && t.dueDate < today) score += 100;
+            if (t.dueDate === today) score += 50;
+            score += (2 - priorityOrder[t.priority || 'medium']) * 20;
             return { task: t, score };
         });
 
@@ -1598,15 +1883,15 @@ document.addEventListener('DOMContentLoaded', () => {
     function openZenFlow() {
         const task = getNextZenTask();
         if (!task) {
-            alert('No pending tasks! Add some tasks first.');
+            showToast('Kutilayotgan vazifa yo\'q. Avval vazifa qo\'shing.', 'info');
             return;
         }
 
         zenCurrentTask = task;
         zenTaskTitle.textContent = task.title;
         zenTaskMeta.innerHTML = `
-            <span class="meta-tag meta-tag--category" data-cat="${task.category}">${capitalize(task.category)}</span>
-            <span class="meta-tag meta-tag--priority" data-pri="${task.priority}">${capitalize(task.priority)}</span>
+            <span class="meta-tag meta-tag--category" data-cat="${task.category}">${labelCategory(task.category)}</span>
+            <span class="meta-tag meta-tag--priority" data-pri="${task.priority}">${labelPriority(task.priority)}</span>
             ${task.dueDate ? `<span class="meta-tag meta-tag--due">${formatDate(task.dueDate)}</span>` : ''}
         `;
 
@@ -1614,7 +1899,7 @@ document.addEventListener('DOMContentLoaded', () => {
         zenTimerRunning = false;
         updateZenTimerDisplay();
         zenTimerBar.style.width = '100%';
-        zenStartBtn.textContent = 'Start Focus';
+        zenStartBtn.textContent = 'Diqqatni boshlash';
         zenQuote.textContent = ZEN_QUOTES[Math.floor(Math.random() * ZEN_QUOTES.length)];
 
         zenOverlay.classList.add('open');
@@ -1636,11 +1921,11 @@ document.addEventListener('DOMContentLoaded', () => {
             clearInterval(zenTimerInterval);
             zenTimerInterval = null;
             zenTimerRunning = false;
-            zenStartBtn.textContent = 'Resume';
+            zenStartBtn.textContent = 'Davom ettirish';
         } else {
             // Start
             zenTimerRunning = true;
-            zenStartBtn.textContent = 'Pause';
+            zenStartBtn.textContent = 'Pauza';
             ensureNotificationPermission();
             zenTimerInterval = setInterval(() => {
                 zenTimeLeft--;
@@ -1648,15 +1933,15 @@ document.addEventListener('DOMContentLoaded', () => {
                     clearInterval(zenTimerInterval);
                     zenTimerInterval = null;
                     zenTimerRunning = false;
-                    zenStartBtn.textContent = 'Start Focus';
+                    zenStartBtn.textContent = 'Diqqatni boshlash';
                     zenTimeLeft = 0;
                     updateZenTimerDisplay();
 
                     // Notify
                     if ('Notification' in window && Notification.permission === 'granted') {
-                        new Notification('\ud83c\udf45 Focus Session Complete!', { body: `Great job focusing on: ${zenCurrentTask.title}` });
+                        new Notification('Fokus sessiyasi tugadi', { body: `Diqqat bilan ishladingiz: ${zenCurrentTask.title}` });
                     }
-                    zenQuote.textContent = '\ud83c\udf89 Time\'s up! Take a 5-minute break, then come back.';
+                    zenQuote.textContent = 'Vaqt tugadi. 5 daqiqa tanaffus qiling, keyin davom eting.';
                     addXP(15);
                     return;
                 }
@@ -1674,27 +1959,19 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function zenSkipTask() {
-        closeZenFlow();
-        // Move current task to the end of priority queue
         if (zenCurrentTask) {
-            const idx = todos.findIndex(t => t.id === zenCurrentTask.id);
-            if (idx !== -1) {
-                const t = todos.splice(idx, 1)[0];
-                todos.push(t);
-                save();
-            }
+            zenSkippedIds.add(zenCurrentTask.id);
         }
-        // Reopen with next task
+        closeZenFlow();
         setTimeout(openZenFlow, 300);
     }
 
     function zenMarkComplete() {
         if (zenCurrentTask) {
+            zenSkippedIds.delete(zenCurrentTask.id);
             toggleTodo(zenCurrentTask.id);
-            addXP(10);
         }
         closeZenFlow();
-        // Check if more tasks
         const next = getNextZenTask();
         if (next) {
             setTimeout(openZenFlow, 500);
@@ -1705,7 +1982,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function openScheduler() {
         const today = new Date();
         if (scheduleDateEl) {
-            scheduleDateEl.textContent = today.toLocaleDateString('en-US', {
+            scheduleDateEl.textContent = today.toLocaleDateString('uz-UZ', {
                 weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
             });
         }
@@ -1720,26 +1997,26 @@ document.addEventListener('DOMContentLoaded', () => {
     async function generateAISchedule() {
         const pending = todos.filter(t => !t.completed);
         if (pending.length === 0) {
-            scheduleTimeline.innerHTML = '<div class="schedule-empty"><p>No pending tasks to schedule. Add some tasks first!</p></div>';
+            scheduleTimeline.innerHTML = '<div class="schedule-empty"><p>Rejalash uchun kutilayotgan vazifa yo\'q. Avval vazifa qo\'shing.</p></div>';
             return;
         }
 
         // Show loading
         scheduleTimeline.innerHTML = `
             <div class="schedule-loading">
-                <p>\u2728 AI is creating your perfect schedule...</p>
+                <p>AI siz uchun jadval yaratmoqda...</p>
                 <div class="ai-thinking-dots"><span></span><span></span><span></span></div>
             </div>
         `;
         scheduleGenBtn.disabled = true;
-        scheduleGenBtn.textContent = 'Generating...';
+        scheduleGenBtn.textContent = 'Yaratilmoqda...';
 
         try {
             const ctx = TaskFlowAI.buildTaskContext(pending);
             const blocks = await TaskFlowAI.generateSchedule(ctx);
 
             if (!blocks || blocks.length === 0) {
-                scheduleTimeline.innerHTML = '<div class="schedule-empty"><p>AI couldn\'t generate a schedule. Try again.</p></div>';
+                scheduleTimeline.innerHTML = '<div class="schedule-empty"><p>AI jadval yarata olmadi. Qayta urinib ko\'ring.</p></div>';
                 return;
             }
 
@@ -1750,18 +2027,19 @@ document.addEventListener('DOMContentLoaded', () => {
                 div.dataset.pri = block.priority;
                 div.style.animationDelay = `${i * 0.08}s`;
 
-                const isBreak = block.category === 'break' || block.title.toLowerCase().includes('break') || block.title.toLowerCase().includes('lunch');
+                const title = String(block.title || '').toLowerCase();
+                const isBreak = block.category === 'break' || title.includes('break') || title.includes('lunch') || title.includes('tanaffus');
 
                 div.innerHTML = `
                     <div class="schedule-time">
                         ${escapeHTML(block.time)}
-                        ${block.endTime ? `<br><span style="font-size: 0.65rem; color: var(--text-muted); font-weight: 400;">to ${escapeHTML(block.endTime)}</span>` : ''}
+                        ${block.endTime ? `<br><span style="font-size: 0.65rem; color: var(--text-muted); font-weight: 400;">gacha ${escapeHTML(block.endTime)}</span>` : ''}
                     </div>
                     <div class="schedule-block-content">
                         <div class="schedule-block-title">${isBreak ? '\u2615' : '\ud83d\udccc'} ${escapeHTML(block.title)}</div>
                         <div class="schedule-block-detail">
                             <span class="schedule-duration">${escapeHTML(block.duration)}</span>
-                            ${!isBreak ? `<span class="meta-tag meta-tag--category" data-cat="${block.category}">${capitalize(block.category)}</span>` : ''}
+                            ${!isBreak ? `<span class="meta-tag meta-tag--category" data-cat="${block.category}">${labelCategory(block.category)}</span>` : ''}
                             ${block.notes ? `<span style="color: var(--text-muted);">${escapeHTML(block.notes)}</span>` : ''}
                         </div>
                     </div>
@@ -1772,37 +2050,69 @@ document.addEventListener('DOMContentLoaded', () => {
             scheduleTimeline.innerHTML = `<div class="schedule-empty"><p>\u26a0\ufe0f ${escapeHTML(err.message)}</p></div>`;
         } finally {
             scheduleGenBtn.disabled = false;
-            scheduleGenBtn.textContent = '\u2728 Generate Schedule';
+            scheduleGenBtn.textContent = 'Jadval yaratish';
         }
     }
 
     // ========== Helpers ==========
     function getTodayStr() {
-        return new Date().toISOString().split('T')[0];
+        return formatLocalDateStr(new Date());
     }
 
     function formatDate(dateStr) {
-        const date = new Date(dateStr + 'T00:00:00');
-        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    }
-
-    function capitalize(str) {
-        return str.charAt(0).toUpperCase() + str.slice(1);
+        const normalized = normalizeDateOnly(dateStr);
+        if (!normalized) return '';
+        const date = new Date(normalized + 'T00:00:00');
+        return date.toLocaleDateString('uz-UZ', { month: 'short', day: 'numeric' });
     }
 
     function escapeHTML(str) {
         if (!str) return '';
-        const div = document.createElement('div');
-        div.textContent = str;
-        return div.innerHTML;
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function safeLinkUrl(rawUrl) {
+        const decoded = String(rawUrl || '')
+            .replace(/&amp;/g, '&')
+            .trim();
+        if (/^https?:\/\//i.test(decoded)) {
+            return escapeHTML(decoded);
+        }
+        return '#';
     }
 
     function renderMarkdown(text) {
-        const safeText = String(text || '');
-        if (!(window.marked && typeof marked.parse === 'function')) {
-            return escapeHTML(safeText).replace(/\n/g, '<br>');
-        }
-        return marked.parse(escapeHTML(safeText));
+        let html = escapeHTML(String(text || ''));
+        // Code blocks (triple backticks)
+        html = html.replace(/```[a-zA-Z0-9_-]*\n?([\s\S]*?)```/g, (_, code) => `<pre><code>${code.trim()}</code></pre>`);
+        // Inline code
+        html = html.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+        // Bold and italic
+        html = html.replace(/\*\*([^\*]+)\*\*/g, '<strong>$1</strong>');
+        html = html.replace(/(^|[^\*])\*([^\*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
+        // Headings
+        html = html.replace(/^###\s+(.+)$/gm, '<h4>$1</h4>');
+        html = html.replace(/^##\s+(.+)$/gm, '<h3>$1</h3>');
+        html = html.replace(/^#\s+(.+)$/gm, '<h2>$1</h2>');
+        // Safe links (only http:// and https:// allowed; blocks javascript:/data:)
+        html = html.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, url) => {
+            const href = safeLinkUrl(url);
+            if (href === '#') return label;
+            return `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+        });
+        // Bullet list lines
+        html = html.replace(/^[-*]\s+(.+)$/gm, '<li>$1</li>');
+        html = html.replace(/(<li>.*<\/li>\n?)+/g, match => `<ul>${match.replace(/\n/g, '')}</ul>`);
+        // Line breaks (avoid extra <br> inside block elements)
+        html = html.replace(/\n/g, '<br>');
+        html = html.replace(/<br>(<(?:ul|ol|pre|h[2-4]|li))/g, '$1');
+        html = html.replace(/(<\/(?:ul|ol|pre|h[2-4]|li)>)<br>/g, '$1');
+        return html;
     }
 
     // ========== FOCUS WISP COMPANION ==========
@@ -1827,7 +2137,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!wispContainer) return;
         const mood = calculateWispMood();
         wispContainer.dataset.mood = mood;
-        if (wispMoodEl) wispMoodEl.textContent = capitalize(mood);
+        if (wispMoodEl) wispMoodEl.textContent = labelMood(mood);
     }
 
     function showWispSpeech() {
@@ -1850,13 +2160,13 @@ document.addEventListener('DOMContentLoaded', () => {
             listView.style.display = 'none';
             kanbanView.style.display = 'grid';
             viewToggleBtn.classList.add('active');
-            viewToggleBtn.title = 'Switch to List view';
+            viewToggleBtn.title = 'Ro\'yxat ko\'rinishiga o\'tish';
             renderKanban();
         } else {
             kanbanView.style.display = 'none';
             listView.style.display = '';
             viewToggleBtn.classList.remove('active');
-            viewToggleBtn.title = 'Switch to Kanban view';
+            viewToggleBtn.title = 'Kanban ko\'rinishiga o\'tish';
         }
     }
 
@@ -1888,8 +2198,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 card.innerHTML = `
                     <div class="kanban-card-title">${escapeHTML(t.title)}</div>
                     <div class="kanban-card-meta">
-                        <span class="meta-tag meta-tag--category" data-cat="${t.category}">${capitalize(t.category)}</span>
-                        <span class="meta-tag meta-tag--priority" data-pri="${t.priority}">${capitalize(t.priority)}</span>
+                        <span class="meta-tag meta-tag--category" data-cat="${t.category}">${labelCategory(t.category)}</span>
+                        <span class="meta-tag meta-tag--priority" data-pri="${t.priority}">${labelPriority(t.priority)}</span>
                         ${t.dueDate ? `<span class="meta-tag meta-tag--due">${formatDate(t.dueDate)}</span>` : ''}
                     </div>
                 `;
@@ -1934,14 +2244,23 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function moveTaskToStatus(taskId, status) {
+        let xpDelta = 0;
         todos = todos.map(t => {
             if (t.id === taskId) {
-                if (status === 'done') return { ...t, completed: true, completedAt: new Date().toISOString(), inProgress: false };
+                if (status === 'done') {
+                    if (!t.completed) xpDelta += 10;
+                    return { ...t, completed: true, completedAt: new Date().toISOString(), inProgress: false };
+                }
+                if (t.completed) xpDelta -= 10;
                 if (status === 'progress') return { ...t, completed: false, completedAt: null, inProgress: true };
                 return { ...t, completed: false, completedAt: null, inProgress: false };
             }
             return t;
         });
+        if (xpDelta !== 0) {
+            userXp = Math.max(0, userXp + xpDelta);
+            updateGamificationUI();
+        }
         save();
         render();
     }
@@ -1986,21 +2305,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 try {
                     const ctx = TaskFlowAI.buildTaskContext(todos);
-                    await TaskFlowAI.chatWithAI(cmd, ctx, [], {
-                        onChunk: (chunk, full) => {
-                            const match = full.match(/\[ACTIONS:\s*([\s\S]*?)\]/);
-                            if (match) {
-                                try {
-                                    const actions = JSON.parse(match[1].trim());
-                                    if (typeof executeAiActions === 'function') {
-                                        executeAiActions(actions);
-                                    }
-                                } catch (e) { } // Ignore partial JSON
-                            }
-                        }
-                    });
-                } catch(err) {
+                    const reply = await TaskFlowAI.chatWithAI(cmd, ctx, []);
+                    const actionResult = extractAiActionsFromReply(reply);
+                    if (actionResult.actions.length > 0) {
+                        const executed = await executeAiActions(actionResult.actions);
+                        showToast(`AI buyrug'i bajarildi (${executed} ta amal).`, 'success');
+                    } else if (actionResult.cleanText) {
+                        showToast(actionResult.cleanText.slice(0, 120), 'info');
+                    }
+                } catch (err) {
                     console.error("Omnibar command failed", err);
+                    showToast('Buyruq bajarilmadi: ' + err.message, 'error');
                 } finally {
                     omnibarSpinner.style.display = 'none';
                     omnibarInput.disabled = false;
@@ -2060,22 +2375,29 @@ document.addEventListener('DOMContentLoaded', () => {
     if (wispContainer) {
         const wispOrb = document.getElementById('wisp-orb');
         wispContainer.style.cursor = 'pointer';
-        wispContainer.setAttribute('title', 'Right-click to buy Wisp Crown (100 XP)');
+        wispContainer.setAttribute('title', 'Wisp tojini olish uchun o\'ng tugma bosing (100 XP)');
         wispContainer.addEventListener('contextmenu', (e) => {
             e.preventDefault(); // Right click to buy hat
             if (userXp >= 100) {
                 if (wispOrb.dataset.hat === 'crown') {
                     wispOrb.dataset.hat = '';
                 } else {
-                    addXP(-100, 'Purchased Crown!');
+                    addXP(-100);
                     wispOrb.dataset.hat = 'crown';
                     playDopaminePop();
-                    setTimeout(() => alert('Crown equipped! ✨'), 100);
+                    showToast('Toj taqildi!', 'success');
                 }
             } else {
-                alert('You need 100 XP to unlock the Wisp Crown!');
+                showToast('Wisp tojini ochish uchun 100 XP kerak.', 'info');
             }
         });
     }
 
-});
+}
+
+window.__initVideTasks = initVideTasks;
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initVideTasks, { once: true });
+} else {
+    initVideTasks();
+}

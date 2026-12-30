@@ -1,9 +1,23 @@
 import type { Metadata } from "next";
+import { Instrument_Sans, Newsreader } from "next/font/google";
 import "./globals.css";
+
+const instrumentSans = Instrument_Sans({
+  subsets: ["latin"],
+  variable: "--app-font-sans",
+  display: "swap",
+});
+
+const newsreader = Newsreader({
+  subsets: ["latin"],
+  variable: "--app-font-display",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "Vide Tasks AI",
-  description: "Vide Tasks AI — a focused AI task workspace for capturing, organizing, and finishing important work.",
+  description:
+    "Vide Tasks AI — muhim ishlarni rejalash, tartiblash va bajarish uchun AI asosidagi vazifalar makoni.",
   icons: {
     icon: "/favicon.png",
   },
@@ -15,17 +29,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" data-theme="light">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap"
-          rel="stylesheet"
-        />
-        <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js" async></script>
-      </head>
-      <body>
+    <html lang="uz" data-theme="light">
+      <body className={`${instrumentSans.variable} ${newsreader.variable}`}>
         {children}
       </body>
     </html>

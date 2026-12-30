@@ -3,11 +3,9 @@
    A world-class, modern dark-first productivity interface
    ================================================================ */
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,300;0,14..32,400;0,14..32,500;0,14..32,600;0,14..32,700;0,14..32,800;1,14..32,400&display=swap');
-
 /* ========== DESIGN TOKENS ========== */
 :root {
-    --font: 'Inter', system-ui, sans-serif;
+    --font: var(--app-font-sans), system-ui, sans-serif;
 
     /* Core Surfaces */
     --bg-base:      #0a0f16;
@@ -3440,8 +3438,8 @@ body {
 
 /* ========== APPLE / NOTION REDESIGN PASS ========== */
 :root {
-    --font: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
-    --font-display: 'Newsreader', Georgia, serif;
+    --font: var(--app-font-sans), ui-sans-serif, system-ui, sans-serif;
+    --font-display: var(--app-font-display), Georgia, serif;
     --bg-base: #f7f5ef;
     --bg-panel: #fbfaf6;
     --bg-card: #ffffff;

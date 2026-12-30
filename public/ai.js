@@ -18,12 +18,11 @@ const TaskFlowAI = (() => {
         'z-ai/glm-4.5-air:free',
     ];
 
-    function getApiKey() {
-        const apiKey = String(window.__VIDE_TASKS_AI_KEY__ || '').trim();
-        if (!apiKey) {
-            throw new Error('AI provider is not configured by the app developer.');
-        }
-        return apiKey;
+    function getLocalDateStr(date = new Date()) {
+        const y = date.getFullYear();
+        const m = String(date.getMonth() + 1).padStart(2, '0');
+        const d = String(date.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
     }
 
     function normalizePriority(value) {
@@ -64,7 +63,6 @@ const TaskFlowAI = (() => {
             const response = await fetch(API_URL, {
                 method: 'POST',
                 headers: {
-                    Authorization: `Bearer ${getApiKey()}`,
                     'Content-Type': 'application/json',
                 },
                 body: JSON.stringify(body),
@@ -76,7 +74,10 @@ const TaskFlowAI = (() => {
             if (!response.ok) {
                 const errText = await response.text().catch(() => 'Unknown error');
                 if (response.status === 401 || response.status === 403) {
-                    throw new Error('The developer AI provider key is missing or invalid.');
+                    throw new Error('AI provayder kaliti noto\'g\'ri yoki serverda sozlanmagan.');
+                }
+                if (response.status === 429) {
+                    throw new Error('Juda ko\'p so\'rov yuborildi. Bir daqiqadan keyin qayta urinib ko\'ring.');
                 }
                 throw new Error(`API Error (${response.status}): ${errText}`);
             }
@@ -116,7 +117,7 @@ const TaskFlowAI = (() => {
                             if (typeof options.onChunk === 'function') {
                                 options.onChunk(content, fullText);
                             }
-                        } catch (err) {
+                        } catch {
                             // Ignore partial SSE frames.
                         }
                     }
@@ -134,7 +135,7 @@ const TaskFlowAI = (() => {
                 if (externalSignal?.aborted) {
                     throw new DOMException('Request aborted', 'AbortError');
                 }
-                throw new Error('AI request timed out. Please try again.');
+                throw new Error('AI so\'rovi vaqti tugadi. Qayta urinib ko\'ring.');
             }
 
             throw err;
@@ -154,8 +155,8 @@ const TaskFlowAI = (() => {
             } catch (err) {
                 if (
                     err.name === 'AbortError' ||
-                    /api key/i.test(err.message) ||
-                    /401|403/.test(err.message)
+                    /configured on the server/i.test(err.message) ||
+                    /401|403|429|503/.test(err.message)
                 ) {
                     throw err;
                 }
@@ -164,7 +165,7 @@ const TaskFlowAI = (() => {
             }
         }
 
-        throw new Error('All AI models are currently unavailable. Please try again later.');
+        throw new Error('AI modellari hozircha mavjud emas. Keyinroq qayta urinib ko\'ring.');
     }
 
     function parseAIJSON(text) {
@@ -179,7 +180,7 @@ const TaskFlowAI = (() => {
         if (arrayMatch) {
             try {
                 return JSON.parse(arrayMatch[0]);
-            } catch (err) {
+            } catch {
                 // Fall through.
             }
         }
@@ -188,7 +189,7 @@ const TaskFlowAI = (() => {
         if (objectMatch) {
             try {
                 return JSON.parse(objectMatch[0]);
-            } catch (err) {
+            } catch {
                 // Fall through.
             }
         }
@@ -197,26 +198,27 @@ const TaskFlowAI = (() => {
     }
 
     async function smartParseTask(userInput, options = {}) {
-        const today = new Date().toISOString().split('T')[0];
-        const dayOfWeek = new Date().toLocaleDateString('en-US', { weekday: 'long' });
-        const tomorrow = new Date();
+        const now = new Date();
+        const today = getLocalDateStr(now);
+        const dayOfWeek = now.toLocaleDateString('en-US', { weekday: 'long' });
+        const tomorrow = new Date(now);
         tomorrow.setDate(tomorrow.getDate() + 1);
-        const tomorrowStr = tomorrow.toISOString().split('T')[0];
+        const tomorrowStr = getLocalDateStr(tomorrow);
 
         const messages = [
             {
                 role: 'system',
-                content: `You are an intelligent task extraction AI for a to-do app. Today is ${dayOfWeek}, ${today}. Tomorrow is ${tomorrowStr}.
+                content: `Siz vazifalar ilovasi uchun o'zbek tilida ishlaydigan aqlli yordamchisiz. Bugun: ${dayOfWeek}, ${today}. Ertaga: ${tomorrowStr}.
 
-Your job:
-1. Split multi-task input into separate actionable tasks.
-2. Clean each title into a short action.
-3. Infer category: personal, work, shopping, or health.
-4. Infer priority: low, medium, or high.
-5. Infer due date when explicitly mentioned.
-6. Add a one-sentence description.
+Vazifangiz:
+1. Bir nechta vazifali matnni alohida vazifalarga ajrating.
+2. Har bir sarlavhani qisqa va aniq o'zbekcha amalga aylantiring.
+3. Toifani aniqlang: personal, work, shopping yoki health.
+4. Muhimlikni aniqlang: low, medium yoki high.
+5. Muddat aniq aytilgan bo'lsa, sanani belgilang.
+6. Bir jumlalik o'zbekcha tavsif qo'shing.
 
-Return only valid JSON:
+Faqat valid JSON qaytaring:
 [{"title":"...","description":"...","category":"personal|work|shopping|health","priority":"low|medium|high","dueDate":"YYYY-MM-DD or null"}]`
             },
             { role: 'user', content: userInput }
@@ -231,7 +233,7 @@ Return only valid JSON:
 
             let parsed = parseAIJSON(result);
             if (!Array.isArray(parsed)) parsed = [parsed];
-            if (parsed.length === 0) throw new Error('AI returned no tasks.');
+            if (parsed.length === 0) throw new Error('AI vazifa qaytarmadi.');
 
             return parsed.map(task => ({
                 title: (task.title || '').trim() || userInput,
@@ -256,11 +258,11 @@ Return only valid JSON:
         const messages = [
             {
                 role: 'system',
-                content: 'You break down tasks into actionable subtasks. Return only a valid JSON array of 3-6 short, specific subtasks.'
+                content: 'Siz vazifalarni o\'zbek tilida aniq kichik qadamlar ro\'yxatiga ajratasiz. Faqat 3-6 ta qisqa subtaskdan iborat valid JSON array qaytaring.'
             },
             {
                 role: 'user',
-                content: `Break down this task: "${taskTitle}"${taskDescription ? `\nDetails: ${taskDescription}` : ''}`
+                content: `Bu vazifani kichik qadamlarga ajrating: "${taskTitle}"${taskDescription ? `\nTafsilot: ${taskDescription}` : ''}`
             }
         ];
 
@@ -283,35 +285,42 @@ Return only valid JSON:
                 .slice(0, 8);
         } catch (err) {
             console.warn('Task breakdown failed:', err.message);
-            throw new Error('Could not break down this task. Please try again.');
+            throw new Error('Vazifani kichik qismlarga ajratib bo\'lmadi. Qayta urinib ko\'ring.');
         }
     }
 
     async function chatWithAI(userMessage, taskContext, chatHistory = [], options = {}) {
-        const today = new Date().toISOString().split('T')[0];
-        const dayOfWeek = new Date().toLocaleDateString('en-US', { weekday: 'long' });
+        const now = new Date();
+        const today = getLocalDateStr(now);
+        const dayOfWeek = now.toLocaleDateString('en-US', { weekday: 'long' });
 
-        const systemPrompt = `You are TaskFlow AI, a productivity assistant for a to-do app. Today is ${dayOfWeek}, ${today}.
+        const systemPrompt = `Siz Vide Tasks AI yordamchisisiz. Har doim o'zbek tilida, qisqa va amaliy javob bering. Bugun: ${dayOfWeek}, ${today}.
 
-You can perform task actions. When an action is needed, append one JSON block at the end:
+Siz vazifalar ustida amal bajarishingiz mumkin. Amal kerak bo'lsa, javob oxiriga bitta JSON blok qo'shing:
 [ACTIONS: [{"cmd":"add_task","data":{"title":"Buy milk","category":"shopping","priority":"high","dueDate":null}}]]
 
-Supported commands:
+Qo'llab-quvvatlanadigan buyruqlar:
 1. add_task -> {title, category, priority, dueDate, description}
 2. delete_task -> {id}
 3. toggle_task -> {id}
 4. clear_completed -> {}
 5. search_tasks -> {query}
 
-Current task context:
+Joriy vazifalar:
 ${taskContext}
 
-Respond conversationally first. Keep responses concise.`;
+Avval foydalanuvchiga o'zbekcha javob bering. Javobni ixcham saqlang.`;
+
+        // Deduplicate trailing user message if caller already pushed it into chatHistory.
+        const recentHistory = Array.isArray(chatHistory) ? chatHistory.slice(-10) : [];
+        const lastEntry = recentHistory[recentHistory.length - 1];
+        const alreadyIncludesCurrentUserMsg =
+            lastEntry && lastEntry.role === 'user' && lastEntry.content === userMessage;
 
         const messages = [
             { role: 'system', content: systemPrompt },
-            ...chatHistory.slice(-10),
-            { role: 'user', content: userMessage }
+            ...recentHistory,
+            ...(alreadyIncludesCurrentUserMsg ? [] : [{ role: 'user', content: userMessage }]),
         ];
 
         try {
@@ -322,22 +331,23 @@ Respond conversationally first. Keep responses concise.`;
             });
         } catch (err) {
             if (err.name === 'AbortError') throw err;
-            throw new Error(err.message || 'AI assistant is temporarily unavailable. Please try again.');
+            throw new Error(err.message || 'AI yordamchi vaqtincha ishlamayapti. Qayta urinib ko\'ring.');
         }
     }
 
     async function suggestDailyPlan(taskContext, options = {}) {
-        const today = new Date().toISOString().split('T')[0];
-        const dayOfWeek = new Date().toLocaleDateString('en-US', { weekday: 'long' });
+        const now = new Date();
+        const today = getLocalDateStr(now);
+        const dayOfWeek = now.toLocaleDateString('en-US', { weekday: 'long' });
 
         const messages = [
             {
                 role: 'system',
-                content: `You are a productivity planner. Today is ${dayOfWeek}, ${today}. Create a concise daily plan with a short intro sentence, a numbered list of 3-6 items with time estimates, and one closing sentence. Prioritize overdue and high-priority work.`
+                content: `Siz o'zbek tilida javob beradigan unumdorlik rejalashtiruvchisiz. Bugun: ${dayOfWeek}, ${today}. Qisqa kirish, vaqt taxmini bor 3-6 bandli ro'yxat va bitta yakuniy jumladan iborat kun rejasini tuzing. Muddati o'tgan va yuqori muhimlikdagi ishlarni ustuvor qiling.`
             },
             {
                 role: 'user',
-                content: `Here are my current tasks:\n${taskContext}\n\nPlease plan my day.`
+                content: `Joriy vazifalarim:\n${taskContext}\n\nKunimni rejalashtiring.`
             }
         ];
 
@@ -348,7 +358,7 @@ Respond conversationally first. Keep responses concise.`;
                 ...options,
             });
         } catch (err) {
-            throw new Error(err.message || 'Could not generate a daily plan. Please try again.');
+            throw new Error(err.message || 'Kun rejasi yaratilmadi. Qayta urinib ko\'ring.');
         }
     }
 
@@ -356,11 +366,11 @@ Respond conversationally first. Keep responses concise.`;
         const messages = [
             {
                 role: 'system',
-                content: 'Based on the user\'s current tasks, suggest 3-5 additional useful tasks. Return only valid JSON: [{"title":"...","category":"personal|work|shopping|health","priority":"low|medium|high"}]'
+                content: 'Foydalanuvchining joriy vazifalariga qarab 3-5 ta foydali qo\'shimcha vazifani o\'zbek tilida taklif qiling. Faqat valid JSON qaytaring: [{"title":"...","category":"personal|work|shopping|health","priority":"low|medium|high"}]'
             },
             {
                 role: 'user',
-                content: `My current tasks:\n${taskContext}\n\nSuggest related tasks I might be missing.`
+                content: `Joriy vazifalarim:\n${taskContext}\n\nYoddan chiqqan bo'lishi mumkin bo'lgan tegishli vazifalarni taklif qiling.`
             }
         ];
 
@@ -380,37 +390,43 @@ Respond conversationally first. Keep responses concise.`;
                 priority: normalizePriority(task.priority),
             })).filter(task => task.title);
         } catch (err) {
-            throw new Error(err.message || 'Could not generate suggestions. Please try again.');
+            throw new Error(err.message || 'Takliflar yaratilmadi. Qayta urinib ko\'ring.');
         }
     }
 
     async function generateSchedule(taskContext, options = {}) {
         const now = new Date();
-        const today = now.toISOString().split('T')[0];
-        const dayOfWeek = now.toLocaleDateString('en-US', { weekday: 'long' });
-        const currentHour = now.getHours();
+        const isLateNight = now.getHours() >= 21;
+        const targetDate = new Date(now);
+        if (isLateNight) {
+            targetDate.setDate(targetDate.getDate() + 1);
+        }
+        const targetDateStr = getLocalDateStr(targetDate);
+        const dayOfWeek = targetDate.toLocaleDateString('en-US', { weekday: 'long' });
+        const startHour = isLateNight ? 9 : Math.min(now.getHours() + 1, 20);
+        const endHour = 22;
 
         const messages = [
             {
                 role: 'system',
-                content: `You are an expert productivity scheduler. Today is ${dayOfWeek}, ${today}. Current time is about ${currentHour}:00.
+                content: `Siz o'zbek tilida javob beradigan tajribali kun rejalashtiruvchisiz. Sana: ${dayOfWeek}, ${targetDateStr}${isLateNight ? ' (ertangi kun)' : ''}.
 
-Create a realistic time-blocked schedule for the rest of today.
+${isLateNight ? 'Ertangi kun' : 'Bugunning qolgan qismi'} uchun real time-block jadval yarating.
 
-Rules:
-1. Start from ${currentHour + 1}:00 and end by about 22:00.
-2. Use estimated durations such as 30min, 1h, 1.5h, or 2h.
-3. Prioritize high-priority tasks.
-4. Add short breaks.
-5. Group similar categories when possible.
-6. Include a meal break if it makes sense.
+Qoidalar:
+1. ${String(startHour).padStart(2, '0')}:00 dan boshlang va taxminan ${endHour}:00 gacha tugating.
+2. 30min, 1h, 1.5h yoki 2h kabi davomiyliklardan foydalaning.
+3. Yuqori muhimlikdagi vazifalarni ustuvor qiling.
+4. Qisqa tanaffuslar qo'shing.
+5. O'xshash toifalarni imkon qadar guruhlang.
+6. Kerak bo'lsa ovqatlanish tanaffusini qo'shing.
 
-Return only valid JSON:
+Faqat valid JSON qaytaring:
 [{"time":"09:00","endTime":"10:00","title":"...","category":"work|personal|shopping|health|break","priority":"high|medium|low","duration":"1h","notes":"brief tip"}]`
             },
             {
                 role: 'user',
-                content: `Here are my pending tasks:\n${taskContext}\n\nCreate my schedule.`
+                content: `Kutilayotgan vazifalarim:\n${taskContext}\n\nJadvalimni yarating.`
             }
         ];
 
@@ -427,31 +443,31 @@ Return only valid JSON:
             return parsed.map(block => ({
                 time: block.time || '??:??',
                 endTime: block.endTime || '',
-                title: block.title || 'Untitled',
+                title: block.title || 'Nomsiz',
                 category: block.category || 'personal',
                 priority: normalizePriority(block.priority),
                 duration: block.duration || '30min',
                 notes: block.notes || '',
             }));
         } catch (err) {
-            throw new Error(err.message || 'Could not generate schedule. Please try again.');
+            throw new Error(err.message || 'Jadval yaratilmadi. Qayta urinib ko\'ring.');
         }
     }
 
     function buildTaskContext(todos) {
         if (!Array.isArray(todos) || todos.length === 0) {
-            return 'No tasks yet.';
+            return 'Hali vazifalar yo\'q.';
         }
 
         return todos.map(todo => {
-            const status = todo.completed ? 'Completed' : (todo.inProgress ? 'In Progress' : 'Pending');
-            const description = todo.description || 'No description';
-            const dueDate = todo.dueDate || 'No due date';
+            const status = todo.completed ? 'Bajarilgan' : (todo.inProgress ? 'Jarayonda' : 'Kutilmoqda');
+            const description = todo.description || 'Tavsif yo\'q';
+            const dueDate = todo.dueDate || 'Muddat yo\'q';
             const category = normalizeCategory(todo.category);
             const priority = normalizePriority(todo.priority);
             const subtaskCount = Array.isArray(todo.subtasks) ? todo.subtasks.length : 0;
 
-            return `${todo.id} | ${status} | ${todo.title} | Category: ${category} | Priority: ${priority} | Due: ${dueDate} | Subtasks: ${subtaskCount} | Details: ${description}`;
+            return `${todo.id} | ${status} | ${todo.title} | Toifa: ${category} | Muhimlik: ${priority} | Muddat: ${dueDate} | Kichik vazifalar: ${subtaskCount} | Tafsilot: ${description}`;
         }).join('\n');
     }
 
@@ -465,3 +481,5 @@ Return only valid JSON:
         buildTaskContext,
     };
 })();
+
+window.TaskFlowAI = TaskFlowAI;
